@@ -1,4 +1,4 @@
-﻿"""FocusLens - allocation queries (Step 5).
+﻿"""FocusLens - allocation queries (Step 5, provider-filter added Step 8).
 
 Reads the normalized FOCUS Parquet (written by ingest/normalize.py in Step 4)
 and returns allocation views as pandas DataFrames for the Step 7/8 dashboard:
@@ -41,6 +41,20 @@ def _tag(key: str) -> str:
     return f"json_extract_string(NULLIF(Tags, ''), '$.{key}')"
 
 
+def _provider_clause(providers=None) -> str:
+    """Optional `AND ProviderName IN (...)` for views the dashboard filters.
+
+    providers is either None (no filter - identical to Step 5) or a list drawn
+    from the fixed {AWS, Azure, GCP} multiselect, so the values are a whitelist,
+    not free user input. Applied BEFORE GROUP BY, so it also fixes the top-N case
+    (spend_by_service LIMITs after this narrows the rows).
+    """
+    if not providers:
+        return ""
+    quoted = ", ".join(f"'{p}'" for p in providers)
+    return f" AND ProviderName IN ({quoted})"
+
+
 def _query(sql: str) -> pd.DataFrame:
     """Run one SQL statement against the FOCUS Parquet, return a DataFrame."""
     return duckdb.sql(sql).df()
@@ -70,37 +84,37 @@ def spend_by_account() -> pd.DataFrame:
     """)
 
 
-def spend_by_service(top: int = 15) -> pd.DataFrame:
+def spend_by_service(top: int = 15, providers=None) -> pd.DataFrame:
     return _query(f"""
         SELECT ProviderName AS provider,
                ServiceName  AS service,
                round(sum(BilledCost), 2) AS billed_usage
         FROM '{FOCUS_GLOB}'
-        WHERE {USAGE}
+        WHERE {USAGE}{_provider_clause(providers)}
         GROUP BY provider, service
         ORDER BY billed_usage DESC
         LIMIT {top}
     """)
 
 
-def spend_by_category() -> pd.DataFrame:
+def spend_by_category(providers=None) -> pd.DataFrame:
     return _query(f"""
         SELECT ServiceCategory AS category,
                round(sum(BilledCost), 2) AS billed_usage
         FROM '{FOCUS_GLOB}'
-        WHERE {USAGE}
+        WHERE {USAGE}{_provider_clause(providers)}
         GROUP BY category
         ORDER BY billed_usage DESC
     """)
 
 
-def spend_by_tag(key: str = "team") -> pd.DataFrame:
+def spend_by_tag(key: str = "team", providers=None) -> pd.DataFrame:
     tag = _tag(key)
     return _query(f"""
         SELECT coalesce({tag}, '(untagged)') AS {key},
                round(sum(BilledCost), 2) AS billed_usage
         FROM '{FOCUS_GLOB}'
-        WHERE {USAGE}
+        WHERE {USAGE}{_provider_clause(providers)}
         GROUP BY 1
         ORDER BY billed_usage DESC
     """)
