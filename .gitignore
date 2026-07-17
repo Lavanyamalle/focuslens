@@ -3,3 +3,7 @@ data/
 __pycache__/
 .env
 *.duckdb
+
+docs/RUNBOOK-focuslens.md
+docs/NOTES-focuslens.md
+docs/HANDOFF.md
