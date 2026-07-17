@@ -80,7 +80,7 @@ cov = cov[cov["provider"].isin(selected)]
 team = allocation.spend_by_tag("team", providers=selected)
 untagged = float(team.loc[team["team"] == "(untagged)", "billed_usage"].sum())
 
-st.subheader("Allocation coverage (team tag)")
+st.subheader("Allocation coverage")
 cov_cols = st.columns(len(selected) + 1)
 cov_cols[0].metric("Unowned (untagged) spend", f"${untagged:,.2f}")
 for col, (_, r) in zip(cov_cols[1:], cov.iterrows()):
