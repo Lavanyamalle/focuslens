@@ -1,4 +1,4 @@
-﻿"""FocusLens - Streamlit dashboard v2 (Step 8).
+"""FocusLens - Streamlit dashboard v2 (Step 8).
 
 Extends the Step-7 overview (daily trend + provider filter + headline metrics)
 with the Allocation capability: spend by team tag, environment tag, service, and
@@ -110,3 +110,47 @@ with c4:
     st.subheader("Spend by service (top 15)")
     svc_labeled = svc.assign(label=svc["provider"] + " - " + svc["service"])
     st.bar_chart(svc_labeled.set_index("label")["billed_usage"])
+
+import sys as _sys
+from pathlib import Path as _Path
+
+_REPO = _Path(__file__).resolve().parents[1]
+if str(_REPO / "jobs") not in _sys.path:
+    _sys.path.insert(0, str(_REPO / "jobs"))
+from explain import load_store
+
+_SEV_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+
+st.header("Anomaly feed")
+st.caption(
+    "Cost spikes found by the daily job (jobs/daily.py), explained and persisted to the "
+    "anomalies store. Worst first."
+)
+
+_anoms = load_store()
+if len(_anoms) == 0:
+    st.info("No anomalies in the store yet. Run `python jobs\\daily.py` (or wait for the 08:00 job).")
+else:
+    _anoms = _anoms.assign(_rank=_anoms["severity"].map(lambda v: _SEV_RANK.get(str(v), 9)))
+    _anoms = _anoms.sort_values(["_rank", "z_score"], ascending=[True, False])
+
+    _c1, _c2 = st.columns(2)
+    _c1.metric("Anomalies", len(_anoms))
+    _c2.metric("High / critical", int((_anoms["_rank"] <= 1).sum()))
+
+    for _, _r in _anoms.iterrows():
+        _mult = float(_r["multiplier"])
+        _title = (
+            f"[{_r['severity']}] {_r['provider']} \u00b7 {_r['service_name']} "
+            f"\u00b7 {_r['charge_period_start']}  \u2014  {_mult:.1f}\u00d7 over normal"
+        )
+        with st.expander(_title, expanded=False):
+            _m1, _m2, _m3 = st.columns(3)
+            _m1.metric("Observed", f"${float(_r['observed_cost']):,.2f}")
+            _m2.metric("14-day baseline", f"${float(_r['baseline_mean']):,.2f}")
+            _m3.metric("z-score", f"{float(_r['z_score']):.1f}")
+            st.write(_r["explanation"])
+            st.caption(
+                f"source: {_r['explanation_source']}  \u00b7  model: {_r['model']}  "
+                f"\u00b7  detected {_r['detected_at']}"
+            )
