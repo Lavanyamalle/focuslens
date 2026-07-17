@@ -296,3 +296,21 @@ def main():
 
 if __name__ == "__main__":
     main()
+def load_store():
+    """Return the anomalies store [R4] as a DataFrame with STORE_COLUMNS.
+
+    Empty (correctly-shaped) frame if the store does not exist yet, so callers never
+    have to special-case 'file missing'. Presentation/consumers read THIS, they do not
+    re-derive the schema.
+    """
+    import pandas as pd
+    from pathlib import Path
+
+    path = Path("data/anomalies/anomalies.parquet")
+    if not path.exists():
+        return pd.DataFrame(columns=STORE_COLUMNS)
+    df = pd.read_parquet(path)
+    for col in STORE_COLUMNS:
+        if col not in df.columns:
+            df[col] = None
+    return df[STORE_COLUMNS]
